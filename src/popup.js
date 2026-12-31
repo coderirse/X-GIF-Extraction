@@ -6,12 +6,17 @@
 
   const shared = globalThis.XGifShared;
   const $ = (selector) => document.querySelector(selector);
+  const FORMAT_STORAGE_KEY = 'xgif.formats';
 
   let currentTab = null;
   let items = [];
   let scanning = false;
-  let downloadingAll = false;
+  let busy = false;
   let toastTimer = 0;
+  let formats = shared.parseFormatPreference(null);
+  let savedFormats = new Map(); // item.url -> Set<'mp4'|'gif'>
+  let jobCounter = 0;
+  const pendingGifJobs = new Map(); // jobId -> {resolve, reject, onProgress}
 
   const els = {};
 
@@ -103,16 +108,126 @@
     return normalized;
   }
 
+  function hasSelectedFormat() {
+    return formats.mp4 || formats.gif;
+  }
+
+  function selectedFormats() {
+    const selected = [];
+    if (formats.mp4) selected.push('mp4');
+    if (formats.gif) selected.push('gif');
+    return selected;
+  }
+
+  function isFormatSaved(item, format) {
+    const set = savedFormats.get(item.url);
+    return !!(set && set.has(format));
+  }
+
+  function markSaved(item, format) {
+    let set = savedFormats.get(item.url);
+    if (!set) {
+      set = new Set();
+      savedFormats.set(item.url, set);
+    }
+    set.add(format);
+  }
+
+  function missingFormats(item) {
+    const missing = [];
+    if (formats.mp4 && !isFormatSaved(item, 'mp4')) missing.push('mp4');
+    if (formats.gif && !isFormatSaved(item, 'gif')) missing.push('gif');
+    return missing;
+  }
+
+  function loadFormatPreference() {
+    let raw = null;
+    try {
+      raw = window.localStorage.getItem(FORMAT_STORAGE_KEY);
+    } catch (_) {
+      raw = null;
+    }
+    formats = shared.parseFormatPreference(raw);
+  }
+
+  function saveFormatPreference() {
+    try {
+      window.localStorage.setItem(FORMAT_STORAGE_KEY, shared.serializeFormatPreference(formats));
+    } catch (_) {
+      // Private mode or a damaged profile: the selection still works for this popup.
+    }
+  }
+
+  function syncFormatControls() {
+    els.formatMp4.checked = formats.mp4;
+    els.formatGif.checked = formats.gif;
+    els.formatHint.hidden = hasSelectedFormat();
+    els.formatMp4.disabled = busy || scanning;
+    els.formatGif.disabled = busy || scanning;
+  }
+
+  function updateButton(button, item) {
+    if (!button || !item) return;
+    if (!hasSelectedFormat()) {
+      button.disabled = true;
+      button.dataset.state = 'idle';
+      button.classList.remove('is-done');
+      button.textContent = t('chooseFormat');
+      return;
+    }
+
+    const missing = missingFormats(item);
+    if (!missing.length) {
+      button.disabled = true;
+      button.dataset.state = 'saved';
+      button.classList.add('is-done');
+      button.textContent = t('saved');
+      return;
+    }
+
+    button.dataset.state = 'idle';
+    button.classList.remove('is-done');
+    button.disabled = busy || scanning;
+    if (missing.length === 2) button.textContent = t('saveBoth');
+    else if (missing[0] === 'gif') button.textContent = t('saveGif');
+    else button.textContent = t('saveOriginal');
+  }
+
+  function updateAllButtons() {
+    const buttons = Array.from(els.list.querySelectorAll('.save-one'));
+    for (let index = 0; index < buttons.length; index += 1) {
+      updateButton(buttons[index], items[index]);
+    }
+    let actionable = false;
+    for (const item of items) {
+      if (missingFormats(item).length) {
+        actionable = true;
+        break;
+      }
+    }
+    els.saveAll.disabled = busy || scanning || !items.length || !hasSelectedFormat() || !actionable;
+  }
+
+  function onFormatChanged() {
+    if (busy) return;
+    formats = { mp4: els.formatMp4.checked === true, gif: els.formatGif.checked === true };
+    saveFormatPreference();
+    syncFormatControls();
+    updateAllButtons();
+  }
+
   async function scan() {
-    if (scanning) return;
+    if (scanning || busy) return;
     scanning = true;
     items = [];
+    savedFormats = new Map();
     els.rescan.disabled = true;
     els.saveAll.disabled = true;
     els.state.hidden = true;
     els.results.hidden = true;
     els.toast.hidden = true;
     els.list.textContent = '';
+    syncFormatControls();
     setStatus(t('scanning'));
 
     try {
@@ -138,7 +253,6 @@
       els.state.hidden = true;
       els.results.hidden = false;
       els.count.textContent = t('countFound', [String(items.length)]);
-      els.saveAll.disabled = false;
       renderList();
     } catch (_) {
       setStatus('');
@@ -146,6 +260,8 @@
     } finally {
       scanning = false;
       els.rescan.disabled = false;
+      syncFormatControls();
+      updateAllButtons();
     }
   }
 
@@ -206,9 +322,8 @@
     const saveButton = document.createElement('button');
     saveButton.type = 'button';
     saveButton.className = 'button button-primary save-one';
-    saveButton.textContent = t('saveOriginal');
     saveButton.addEventListener('click', () => {
-      downloadOne(item, saveButton);
+      saveOne(item, saveButton);
     });
     meta.appendChild(saveButton);
 
@@ -222,90 +337,179 @@
     const fragment = document.createDocumentFragment();
     for (const item of items) fragment.appendChild(renderCard(item));
     els.list.appendChild(fragment);
+    updateAllButtons();
   }
 
-  async function downloadOne(item, button) {
-    if (downloadingAll) return;
-    const originalLabel = t('saveOriginal');
-    button.disabled = true;
-    button.textContent = t('saving');
-    try {
+  function gifProgressText(message) {
+    switch (message.phase) {
+      case 'queued':
+        return t('gifQueued');
+      case 'fetching':
+        return t('gifFetching');
+      case 'saving':
+        return t('saving');
+      case 'converting': {
+        const ratio = Number(message.progress);
+        if (Number.isFinite(ratio) && ratio > 0) {
+          const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+          return t('convertingPercent', [String(percent)]);
+        }
+        return t('gifStarting');
+      }
+      default:
+        return t('gifStarting');
+    }
+  }
+
+  async function saveOneFormat(item, format, saveAs, button) {
+    if (format === 'mp4') {
+      if (button) button.textContent = t('saving');
       const response = await chrome.runtime.sendMessage({
         type: 'DOWNLOAD_GIF',
         url: item.url,
         filename: shared.buildDownloadFilename(item),
-        saveAs: true
+        saveAs
       });
-      if (response && response.ok) {
-        button.dataset.state = 'saved';
-        button.classList.add('is-done');
-        button.textContent = t('saved');
-      } else {
-        button.disabled = false;
-        button.textContent = originalLabel;
-        showToast(t('downloadFailed'));
+      if (!response || response.ok !== true) {
+        throw new Error(response && response.error ? response.error : 'DOWNLOAD_FAILED');
       }
-    } catch (_) {
-      button.disabled = false;
-      button.textContent = originalLabel;
-      showToast(t('downloadFailed'));
+      return;
+    }
+
+    if (button) button.textContent = t('gifStarting');
+    setStatus(t('gifConverting'));
+    jobCounter += 1;
+    const jobId = `gif_${Date.now().toString(36)}_${jobCounter.toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const onProgress = button
+      ? (message) => {
+          button.textContent = gifProgressText(message);
+        }
+      : null;
+    const jobPromise = new Promise((resolve, reject) => {
+      pendingGifJobs.set(jobId, { resolve, reject, onProgress });
+    });
+    jobPromise.catch(() => {}); // observed later; avoid unhandled rejection while awaiting the ack
+
+    try {
+      let response;
+      try {
+        response = await chrome.runtime.sendMessage({
+          type: 'SAVE_GIF',
+          jobId,
+          url: item.url,
+          filename: shared.buildGifDownloadFilename(item),
+          saveAs
+        });
+      } catch (error) {
+        pendingGifJobs.delete(jobId);
+        throw error;
+      }
+      if (!response || response.ok !== true) {
+        pendingGifJobs.delete(jobId);
+        throw new Error(response && response.error ? response.error : 'GIF_FAILED');
+      }
+      await jobPromise;
+    } finally {
+      pendingGifJobs.delete(jobId);
+      setStatus('');
+    }
+  }
+
+  async function saveOne(item, button) {
+    if (busy || scanning) return;
+    const missing = missingFormats(item);
+    if (!missing.length) return;
+    busy = true;
+    els.rescan.disabled = true;
+    syncFormatControls();
+    updateAllButtons();
+
+    // A single selected format keeps the existing Save As behaviour.  When
+    // both formats are selected for one item, write both to the Downloads
+    // folder so the popup does not disappear on the first Save As dialog.
+    const saveAs = selectedFormats().length === 1;
+    let failedFormat = null;
+    let done = 0;
+    for (const format of missing) {
+      try {
+        await saveOneFormat(item, format, saveAs, button);
+      } catch (_) {
+        failedFormat = format;
+        break;
+      }
+      markSaved(item, format);
+      done += 1;
+      updateAllButtons();
+    }
+
+    busy = false;
+    els.rescan.disabled = false;
+    syncFormatControls();
+    updateAllButtons();
+    if (failedFormat) {
+      showToast(failedFormat === 'gif' ? t('gifConvertFailed') : t('downloadFailed'));
+    } else if (!saveAs && done > 0) {
+      showToast(t('bulkStarted', [String(done)]));
     }
   }
 
   async function saveAll() {
-    if (downloadingAll || scanning || !items.length) return;
-    downloadingAll = true;
-    els.saveAll.disabled = true;
-    els.rescan.disabled = true;
-
+    if (busy || scanning || !items.length || !hasSelectedFormat()) return;
     const buttons = Array.from(els.list.querySelectorAll('.save-one'));
-    buttons.forEach((button) => {
-      if (button.dataset.state !== 'saved') button.disabled = true;
-    });
+    let total = 0;
+    for (const item of items) total += missingFormats(item).length;
+    if (!total) {
+      showToast(t('alreadySaved'));
+      return;
+    }
+
+    busy = true;
+    els.rescan.disabled = true;
+    syncFormatControls();
+    updateAllButtons();
 
     let done = 0;
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index];
       const button = buttons[index];
-      if (button && button.dataset.state === 'saved') {
-        done += 1;
-        continue;
-      }
-      try {
-        const response = await chrome.runtime.sendMessage({
-          type: 'DOWNLOAD_GIF',
-          url: item.url,
-          filename: shared.buildDownloadFilename(item),
-          saveAs: false
-        });
-        if (response && response.ok) {
+      const missing = missingFormats(item);
+      for (const format of missing) {
+        let ok = true;
+        try {
+          await saveOneFormat(item, format, false, button);
+          markSaved(item, format);
           done += 1;
-          if (button) {
-            button.dataset.state = 'saved';
-            button.classList.add('is-done');
-            button.textContent = t('saved');
-            button.disabled = true;
-          }
-        } else if (button) {
-          button.disabled = false;
-          button.textContent = t('saveOriginal');
+        } catch (_) {
+          ok = false;
         }
-      } catch (_) {
-        if (button) {
-          button.disabled = false;
-          button.textContent = t('saveOriginal');
-        }
+        updateAllButtons();
+        if (!ok) break;
       }
     }
 
-    showToast(done === items.length
-      ? t('bulkStarted', [String(done)])
-      : t('bulkPartial', [String(done), String(items.length)]));
-
-    downloadingAll = false;
+    busy = false;
     els.rescan.disabled = false;
-    els.saveAll.disabled = false;
+    syncFormatControls();
+    updateAllButtons();
+    showToast(done === total
+      ? t('bulkStarted', [String(done)])
+      : t('bulkPartial', [String(done), String(total)]));
   }
+
+  chrome.runtime.onMessage.addListener(function (message, sender) {
+    if (!message || typeof message.jobId !== 'string') return undefined;
+    if (sender && sender.tab) return undefined;
+    const pending = pendingGifJobs.get(message.jobId);
+    if (!pending) return undefined;
+    if (message.type === 'GIF_JOB_PROGRESS') {
+      if (typeof pending.onProgress === 'function') pending.onProgress(message);
+    } else if (message.type === 'GIF_JOB_COMPLETE') {
+      pendingGifJobs.delete(message.jobId);
+      if (message.ok === true) pending.resolve(message);
+      else pending.reject(new Error(message.error || 'GIF_FAILED'));
+    }
+    return undefined;
+  });
 
   async function init() {
     els.status = $('#status');
@@ -320,6 +524,9 @@
     els.toast = $('#toast');
     els.rescan = $('#rescan');
     els.version = $('#version');
+    els.formatMp4 = $('#format-mp4');
+    els.formatGif = $('#format-gif');
+    els.formatHint = $('#format-hint');
 
     applyI18n();
     try {
@@ -328,9 +535,15 @@
       els.version.textContent = '';
     }
 
+    loadFormatPreference();
+    syncFormatControls();
+    updateAllButtons();
+
     els.rescan.addEventListener('click', scan);
     els.stateAction.addEventListener('click', scan);
     els.saveAll.addEventListener('click', saveAll);
+    els.formatMp4.addEventListener('change', onFormatChanged);
+    els.formatGif.addEventListener('change', onFormatChanged);
 
     currentTab = await getActiveTab();
     await scan();

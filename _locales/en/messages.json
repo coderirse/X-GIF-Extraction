@@ -3,10 +3,10 @@
     "message": "X GIF Extractor"
   },
   "appDesc": {
-    "message": "Extract and save the original media file (MP4) behind GIFs in X (Twitter) posts."
+    "message": "Extract the original MP4 behind GIFs on X (Twitter) and convert it to a real GIF locally in your browser."
   },
   "headerSubtitle": {
-    "message": "Save the original file behind GIFs on X"
+    "message": "Save GIFs from X — original MP4 or converted GIF"
   },
   "scanButton": {
     "message": "Rescan"
@@ -38,7 +38,7 @@
     "message": "Download failed or was cancelled. Please try again."
   },
   "bulkStarted": {
-    "message": "Started $COUNT$ download(s) to your browser's Downloads folder.",
+    "message": "Started saving $COUNT$ file(s) to your browser's Downloads folder.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -46,7 +46,7 @@
     }
   },
   "bulkPartial": {
-    "message": "Started $DONE$ of $TOTAL$ downloads.",
+    "message": "Started saving $DONE$ of $TOTAL$ files.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -86,9 +86,56 @@
     "message": "Unknown author"
   },
   "noteGifIsMp4": {
-    "message": "Note: X stores “GIFs” as silent MP4 files. This extension saves the original video file from X, not a screen recording or a converted GIF."
+    "message": "Note: X stores “GIFs” as silent MP4 files. Save the original MP4, or convert it to GIF locally."
   },
   "privacyLine": {
     "message": "Runs locally · No data uploaded · Downloads only on click"
+  },
+  "formatLabel": {
+    "message": "Save as"
+  },
+  "formatMp4": {
+    "message": "MP4 original"
+  },
+  "formatGif": {
+    "message": "GIF (converted locally)"
+  },
+  "formatHint": {
+    "message": "Select at least one format."
+  },
+  "chooseFormat": {
+    "message": "Choose a format"
+  },
+  "saveBoth": {
+    "message": "Save MP4 + GIF"
+  },
+  "saveGif": {
+    "message": "Save GIF"
+  },
+  "gifQueued": {
+    "message": "Waiting to convert…"
+  },
+  "gifFetching": {
+    "message": "Fetching original…"
+  },
+  "gifStarting": {
+    "message": "Converting to GIF…"
+  },
+  "convertingPercent": {
+    "message": "Converting GIF… $PERCENT$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "gifConverting": {
+    "message": "Converting GIF locally… keep this popup open"
+  },
+  "gifConvertFailed": {
+    "message": "GIF conversion failed. Please try again."
+  },
+  "alreadySaved": {
+    "message": "All selected formats are already saved."
   }
 }

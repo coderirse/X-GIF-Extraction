@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-31
+
+### Added
+
+- In-extension MP4-to-GIF conversion: the popup now offers **MP4 original**,
+  **GIF (converted locally)** and both at once, remembered locally between
+  popup opens.
+- Per-item and **Save all** saving for any combination of formats; a single
+  item with both formats selected writes both files to Downloads, while a
+  single selected format keeps the Save As behaviour.
+- GIF conversion in an extension offscreen document: Chrome's native video
+  decoder plus the bundled MIT-licensed `modern-gif` 2.1.0 / `modern-palette`
+  2.0.0 encoder (~32 KB), 15 fps, 255 colours, infinite loop, no dithering,
+  no remote code and no new site permissions. Optional progress display in
+  the popup while converting.
+- Service-worker validation for GIF jobs and for the extension-origin blob
+  URLs produced by the offscreen document; stale blob cleanup and an idle
+  offscreen-document shutdown.
+- Unit tests for GIF filenames, GIF job and local-blob validation, GIF
+  signatures, frame-delay rounding, format preferences, manifest permissions
+  and offscreen/vendor assets (22 tests total).
+
+### Changed
+
+- Added the `offscreen` permission and raised `minimum_chrome_version` to
+  116 (the offscreen API and `hasDocument()`); host permissions are unchanged.
+- Updated the popup copy, English/Chinese locales, privacy policy, READMEs,
+  technical notes and packaging script (the store zip now includes `vendor/`).
+- The built-in converter's reference output for the 480x640 sample is
+  4,767,873 bytes (120 frames, 8,000 ms, infinite loop); the ffmpeg CLI
+  `quality` profile remains unchanged at 8,040,759 bytes.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

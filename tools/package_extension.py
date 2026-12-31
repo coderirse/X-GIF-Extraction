@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNTIME_ENTRIES = [
     "manifest.json",
     "src",
+    "vendor",
     "_locales",
     "icons",
     "LICENSE",

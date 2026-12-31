@@ -9,6 +9,12 @@ Thanks for considering a contribution!
 - Keep the extension dependency-free and build-free: plain JavaScript that
   loads directly from the repository root as an unpacked Manifest V3 extension.
 - Do not add analytics, remote code, or permissions beyond what is needed.
+- GIF conversion must stay local and offline: fetch only the allow-listed
+  `video.twimg.com/tweet_video/` original and use the bundled encoder or
+  another clearly licensed, locally shipped implementation. Do not add a
+  remote CDN, a hosted conversion service, or GPL/non-free ffmpeg.wasm builds
+  without a licensing review. Keep the license texts and NOTICE in
+  `vendor/modern-gif/` when updating the bundled encoder.
 - Never broaden the download allow-list beyond `video.twimg.com/tweet_video/`
   without a security review.
 
@@ -38,7 +44,7 @@ To try the extension locally:
 - Bump the version in `manifest.json` and `package.json` together (keep them in
   sync; a unit test checks this).
 - Describe how you tested: unit tests, unpacked browser test (browser + version),
-  or CLI smoke test.
+  offscreen GIF conversion on a real GIF post, or CLI smoke test.
 
 ## License
 

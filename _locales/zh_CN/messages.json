@@ -3,10 +3,10 @@
     "message": "X GIF 提取器"
   },
   "appDesc": {
-    "message": "从 X（Twitter）帖子中提取并保存 GIF 的原始媒体文件（MP4）。"
+    "message": "从 X（Twitter）帖子中提取 GIF 原始 MP4，并在浏览器本地转成真正的 GIF。"
   },
   "headerSubtitle": {
-    "message": "保存 X 帖子里的 GIF 原文件"
+    "message": "保存 X 帖子里的 GIF，支持转成动图"
   },
   "scanButton": {
     "message": "重新扫描"
@@ -38,7 +38,7 @@
     "message": "下载失败或已取消，请重试"
   },
   "bulkStarted": {
-    "message": "已开始下载 $COUNT$ 个文件（保存到浏览器下载目录）",
+    "message": "已开始保存 $COUNT$ 个文件（保存到浏览器下载目录）",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -46,7 +46,7 @@
     }
   },
   "bulkPartial": {
-    "message": "已开始下载 $DONE$ / $TOTAL$ 个文件",
+    "message": "已开始保存 $DONE$ / $TOTAL$ 个文件",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -86,9 +86,56 @@
     "message": "未知作者"
   },
   "noteGifIsMp4": {
-    "message": "说明：X 的“GIF”在服务器上实际是无声 MP4。这里保存的是 X 原始视频文件，不是录屏，也不是转换后的 GIF。"
+    "message": "说明：X 的“GIF”实际是无声 MP4。可保存原始 MP4，也可在本地转成真正的 GIF。"
   },
   "privacyLine": {
     "message": "本地运行 · 不上传数据 · 仅在点击后下载"
+  },
+  "formatLabel": {
+    "message": "保存格式"
+  },
+  "formatMp4": {
+    "message": "MP4 原文件"
+  },
+  "formatGif": {
+    "message": "GIF（本地转换）"
+  },
+  "formatHint": {
+    "message": "请至少选择一种保存格式。"
+  },
+  "chooseFormat": {
+    "message": "选择保存格式"
+  },
+  "saveBoth": {
+    "message": "保存 MP4 + GIF"
+  },
+  "saveGif": {
+    "message": "保存 GIF"
+  },
+  "gifQueued": {
+    "message": "排队等待转换…"
+  },
+  "gifFetching": {
+    "message": "获取原文件…"
+  },
+  "gifStarting": {
+    "message": "转换 GIF…"
+  },
+  "convertingPercent": {
+    "message": "转换 GIF… $PERCENT$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "gifConverting": {
+    "message": "正在本地转换 GIF，请保持弹窗打开…"
+  },
+  "gifConvertFailed": {
+    "message": "GIF 转换失败，请重试"
+  },
+  "alreadySaved": {
+    "message": "所选格式已全部保存"
   }
 }

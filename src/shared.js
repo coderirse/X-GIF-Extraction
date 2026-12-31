@@ -122,7 +122,7 @@
     return value;
   }
 
-  function buildDownloadFilename(item) {
+  function buildBaseFilename(item) {
     const safeItem = item && typeof item === 'object' ? item : {};
     const parsed = parseGifUrl(safeItem.url);
     const mediaId = parsed
@@ -134,7 +134,15 @@
     const tweetId = /^\d{1,25}$/.test(String(safeItem.tweetId || ''))
       ? String(safeItem.tweetId)
       : 'no-tweet-id';
-    return `X-GIF_${author}_${tweetId}_${mediaId}.mp4`;
+    return `X-GIF_${author}_${tweetId}_${mediaId}`;
+  }
+
+  function buildDownloadFilename(item) {
+    return `${buildBaseFilename(item)}.mp4`;
+  }
+
+  function buildGifDownloadFilename(item) {
+    return `${buildBaseFilename(item)}.gif`;
   }
 
   /**
@@ -158,6 +166,101 @@
       filename,
       saveAs: !!(message && message.saveAs === true)
     };
+  }
+
+  /**
+   * Validate a "save as GIF" job request from the popup before it is
+   * forwarded to the offscreen converter.  Only allow-listed X CDN media may
+   * be fetched and only a safe basename ending in .gif may be requested.
+   */
+  function validateGifJobRequest(message) {
+    const parsed = parseGifUrl(message && message.url);
+    if (!parsed) return { ok: false, error: 'URL_NOT_ALLOWED' };
+    let filename = '';
+    if (message && typeof message.filename === 'string') {
+      filename = sanitizeFilename(message.filename, '');
+    }
+    if (!filename) filename = `X-GIF_${parsed.mediaId}.gif`;
+    if (!/\.gif$/i.test(filename)) filename += '.gif';
+    return {
+      ok: true,
+      url: parsed.url,
+      filename,
+      saveAs: !!(message && message.saveAs === true)
+    };
+  }
+
+  /**
+   * Validate the blob URL produced by the extension's own offscreen document
+   * before the service worker starts the local GIF download.  Only blob URLs
+   * from this extension's origin are accepted; arbitrary data/http URLs are
+   * rejected here.
+   */
+  function validateLocalGifDownloadRequest(message, extensionId) {
+    const blobUrl = message && message.blobUrl;
+    const prefix = typeof extensionId === 'string' && extensionId
+      ? `blob:chrome-extension://${extensionId}/`
+      : '';
+    if (!prefix || typeof blobUrl !== 'string' ||
+        !blobUrl.startsWith(prefix) || blobUrl.length > 2048) {
+      return { ok: false, error: 'URL_NOT_ALLOWED' };
+    }
+    let filename = '';
+    if (message && typeof message.filename === 'string') {
+      filename = sanitizeFilename(message.filename, '');
+    }
+    if (!filename) filename = 'X-GIF.gif';
+    if (!/\.gif$/i.test(filename)) filename += '.gif';
+    return {
+      ok: true,
+      url: blobUrl,
+      filename,
+      saveAs: !!(message && message.saveAs === true)
+    };
+  }
+
+  function isGifBytes(bytes) {
+    if (!bytes || typeof bytes.length !== 'number' || bytes.length < 6) return false;
+    const a = String.fromCharCode(bytes[0], bytes[1], bytes[2]);
+    const b = String.fromCharCode(bytes[3], bytes[4], bytes[5]);
+    return a === 'GIF' && (b === '87a' || b === '89a');
+  }
+
+  /**
+   * Build per-frame GIF delays (milliseconds, multiples of 10) so the sum
+   * tracks frameCount / fps as closely as GIF's centisecond precision allows.
+   */
+  function computeGifFrameDelays(frameCount, fps) {
+    const count = Math.max(0, Math.floor(Number(frameCount) || 0));
+    const rate = Number.isFinite(fps) && fps > 0 ? fps : 15;
+    const delays = [];
+    let previous = 0;
+    for (let i = 1; i <= count; i += 1) {
+      const centiseconds = Math.round((i * 100) / rate);
+      delays.push((centiseconds - previous) * 10);
+      previous = centiseconds;
+    }
+    return delays;
+  }
+
+  /**
+   * Popup format preference helpers.  A missing key means the historical
+   * default (MP4 only); an explicit empty selection is stored as "none".
+   */
+  function parseFormatPreference(raw) {
+    if (raw === null || raw === undefined) return { mp4: true, gif: false };
+    const tokens = String(raw).toLowerCase().split(',').map((part) => part.trim());
+    return {
+      mp4: tokens.includes('mp4'),
+      gif: tokens.includes('gif')
+    };
+  }
+
+  function serializeFormatPreference(selection) {
+    const tokens = [];
+    if (selection && selection.mp4 === true) tokens.push('mp4');
+    if (selection && selection.gif === true) tokens.push('gif');
+    return tokens.length ? tokens.join(',') : 'none';
   }
 
   function normalizeText(raw) {
@@ -370,8 +473,16 @@
     isXPageUrl,
     parseTweetStatusUrl,
     sanitizeFilename,
+    buildBaseFilename,
     buildDownloadFilename,
+    buildGifDownloadFilename,
     validateDownloadRequest,
+    validateGifJobRequest,
+    validateLocalGifDownloadRequest,
+    isGifBytes,
+    computeGifFrameDelays,
+    parseFormatPreference,
+    serializeFormatPreference,
     normalizeItem,
     extractItemFromVideo,
     scanDocument

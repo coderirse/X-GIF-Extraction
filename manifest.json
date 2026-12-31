@@ -3,7 +3,7 @@
   "name": "__MSG_appName__",
   "short_name": "X GIF Extractor",
   "description": "__MSG_appDesc__",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "default_locale": "zh_CN",
   "icons": {
     "16": "icons/icon16.png",
@@ -24,7 +24,7 @@
   "background": {
     "service_worker": "src/background.js"
   },
-  "permissions": ["activeTab", "downloads", "scripting"],
+  "permissions": ["activeTab", "downloads", "scripting", "offscreen"],
   "host_permissions": [
     "https://x.com/*",
     "https://twitter.com/*",
@@ -41,5 +41,5 @@
       "run_at": "document_idle"
     }
   ],
-  "minimum_chrome_version": "111"
+  "minimum_chrome_version": "116"
 }

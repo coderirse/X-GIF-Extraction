@@ -131,10 +131,64 @@ verified against every WeChat version:
   GIF as a **normal image message** (`+ → Album`, enable "Original" if
   available) instead of adding it to stickers. The `wechat` profile above
   reduces the sample from 8.04 MB to 4.57 MiB to fit the reported image limit.
-- The extension itself only saves X's original MP4; these WeChat findings are
-  purely about the optional GIF conversion script.
+- These WeChat findings are about the optional ffmpeg conversion script; the
+  extension's built-in converter uses the simpler fixed profile described in
+  the next section.
 
-## 5. Companion CLI
+## 5. In-extension GIF conversion (v0.2.0)
+
+The popup can save the MP4, a converted GIF, or both. The conversion path is
+deliberately different from the CLI's ffmpeg pipeline:
+
+- **Why not ffmpeg.wasm:** the maintained `@ffmpeg/core` builds are 25-125 MB
+  unpacked and newer builds are GPL-2.0-or-later (some 0.13 builds also enable
+  `--enable-nonfree`), while this project is MIT. Shipping one would add a
+  large binary and change the distribution's licence obligations. Instead the
+  extension decodes with Chrome's native H.264 decoder and encodes with
+  modern-gif, a ~32 KB MIT-licensed browser bundle that includes
+  modern-palette. Both licence texts and provenance are in
+  `vendor/modern-gif/`.
+- **Flow:** popup -> `SAVE_GIF` -> service worker validates the URL and filename
+  and creates an offscreen document (`offscreen` permission, reason `BLOBS`) ->
+  the offscreen document revalidates the job, fetches the allow-listed MP4
+  directly from `video.twimg.com` (the CDN replies with
+  `Access-Control-Allow-Origin: *`; credentials are omitted) -> a hidden
+  `<video>` element seeks to `i / 15` seconds for `round(duration * 15)` frames
+  -> each frame is drawn to a canvas -> `modernGif.Encoder` (maxColors 255,
+  colorTableSize 256, loopCount 0, no dithering) -> the bytes are checked for a
+  GIF87a/GIF89a signature -> a blob URL is held in the offscreen document.
+- **Download validation:** the offscreen document asks the service worker to
+  download that blob. The worker accepts `OFFSCREEN_GIF_READY` only from its
+  own offscreen document, requires a `blob:chrome-extension://<extension-id>/...`
+  URL, and sanitises the filename to a basename ending in `.gif`. The offscreen
+  document itself only accepts allow-listed MP4 jobs from non-tab extension
+  contexts. Arbitrary http/data/blob URLs are never downloaded.
+- **Timing:** GIF delays are stored in centiseconds. `computeGifFrameDelays`
+  rounds cumulative timestamps at 15 fps, yielding 70/60/70/70/60... ms delays;
+  the 120-frame sample totals 8,000 ms. modern-gif truncates arbitrary
+  millisecond delays, so multiples of 10 ms are passed explicitly.
+- **Lifecycle:** the offscreen document makes no network request other than the
+  selected MP4 fetch. After the browser download completes or is interrupted,
+  the worker sends `OFFSCREEN_RELEASE_BLOB`; a 10-minute fallback timer also
+  revokes stale blob URLs. Once no jobs or blobs remain, the offscreen document
+  reports idle and the worker closes it after 30 seconds to free memory. The
+  popup orchestrates sequential Save all jobs, so closing it mid-batch stops
+  later items from being queued; an already-started single conversion can still
+  finish its download.
+- **Limits:** fixed 15 fps, 255 colours, no dithering, at most 1,800 frames and
+  200 MiB input. Chrome/Edge 116+ is required for `offscreen.hasDocument()`.
+- **Output vs CLI:** on the reference sample (480x640, 15.02 fps, 120 frames,
+  7.99 s), Chrome 159 produced **4,767,873 bytes**, SHA-256
+  `F4212218CB60BEF0222D77A285616398043156F9E17A8EA0101E743F45E86E0A`
+  (valid GIF89a, 120 frames, 8,000 ms total, infinite loop), while the ffmpeg
+  9.0.2 CLI `quality` profile produced **8,040,759 bytes** with sierra
+  dithering. The built-in path is smaller and faster here, but it is a
+  different encoder profile; the CLI remains the regression baseline for the
+  original presets. Chrome/GPU/decoder versions can change frame bytes, so
+  verify dimensions, frame count, duration and loop flag rather than only the
+  hash.
+
+## 6. Companion CLI
 
 - `scripts/fetch_x_gif.py`: accepts a post URL or numeric status id, resolves
   through `https://api.fxtwitter.com/<user>/status/<id>` (falling back to
@@ -147,14 +201,16 @@ verified against every WeChat version:
   reports frames/durations/loop/size, samples frame hashes, optionally exports
   a preview PNG.
 
-## 6. Tests and CI
+## 7. Tests and CI
 
 `npm test` runs `tests/extension.test.mjs` with the built-in Node test runner.
 Coverage includes URL allow-list rejections, permalink parsing, filename
-hardening, download-request re-validation, DOM scanning with test doubles,
-manifest/file references and locale key parity. `npm run check` runs
-`node --check` on every extension script. The GitHub Actions workflow also
-byte-compiles the Python files.
+hardening, download-request re-validation, GIF job/blob validation, GIF
+signature checks, frame-delay calculation, format preference helpers, DOM
+scanning with test doubles, manifest/file references, offscreen/vendor assets
+and locale key parity. `npm run check` runs `node --check` on every extension
+script and the vendored encoder. The GitHub Actions workflow also byte-compiles
+the Python files.
 
 The sample tweet and media URL are used only as inert test fixtures; tests do
 not access the network.
@@ -164,5 +220,20 @@ load the unpacked extension, check the localized popup empty state, inject the
 content script into a CDP-fulfilled `https://x.com/home` fixture, extract the
 sample GIF metadata, render the popup list (`docs/screenshot-popup.png`),
 confirm the service worker rejects a non-allow-listed URL, and complete a real
-271,439-byte download through `chrome.downloads`. The smoke script depends on
-a local Edge installation and is not part of CI.
+271,439-byte download through `chrome.downloads`. The same approach (headless
+Edge 159, CDP-fulfilled X fixture, real popup opened via
+`chrome.action.openPopup()`) produced the v0.2.0 `docs/screenshot-popup.png`
+with both MP4 and GIF checkboxes ticked; the poster request was blocked so the
+card shows the gradient placeholder. The smoke script depends on a local Edge
+installation and is not part of CI.
+
+The v0.2.0 GIF path was exercised in the real Chrome 159 profile on the public
+reference post: the popup showed both format checkboxes, Save all with both
+formats selected converted the MP4 locally and queued two downloads, and the
+saved files were verified as the untouched 271,439-byte MP4 (SHA-256
+`7D3E57EB0BD77DB044EAB6C441F718B77E8E100B150E8B29AEDA04B7AC98DA73`) and the
+4,767,873-byte GIF89a described above. That profile had Chrome's "ask where to
+save each file" setting enabled, so Chrome prompted for each file even though
+the extension requested the Downloads folder; the test files were removed
+after verification. Real SPA navigation and frame seeking require a regular
+Chrome/Edge build with H.264 decoding.

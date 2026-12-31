@@ -100,6 +100,25 @@ test('buildDownloadFilename produces the documented pattern', () => {
   );
 });
 
+test('buildGifDownloadFilename swaps the extension for the same safe basename', () => {
+  assert.equal(
+    shared.buildGifDownloadFilename({
+      url: SAMPLE_URL,
+      authorHandle: 'SteveForgeLab',
+      tweetId: '2138099067272167632'
+    }),
+    'X-GIF_SteveForgeLab_2138099067272167632_Hap14KKbwAAqwo_.gif'
+  );
+  assert.equal(
+    shared.buildGifDownloadFilename({ url: SAMPLE_URL }),
+    'X-GIF_unknown_no-tweet-id_Hap14KKbwAAqwo_.gif'
+  );
+  assert.equal(
+    shared.buildGifDownloadFilename({ url: SAMPLE_URL, authorHandle: '../evil', tweetId: 'abc' }),
+    'X-GIF_unknown_no-tweet-id_Hap14KKbwAAqwo_.gif'
+  );
+});
+
 test('normalizePosterUrl accepts only pbs.twimg.com thumbnails and falls back by media id', () => {
   assert.equal(
     shared.normalizePosterUrl('https://pbs.twimg.com/tweet_video_thumb/Hap14KKbwAAqwo_.jpg?name=small', SAMPLE_ID),
@@ -157,6 +176,123 @@ test('validateDownloadRequest enforces the CDN allow-list and safe filename', ()
   ]) {
     assert.deepEqual(shared.validateDownloadRequest({ url }), { ok: false, error: 'URL_NOT_ALLOWED' });
   }
+});
+
+test('validateGifJobRequest only accepts X CDN URLs and .gif basenames', () => {
+  const good = shared.validateGifJobRequest({
+    url: `${SAMPLE_URL}?tag=12`,
+    filename: 'X-GIF_a.gif',
+    saveAs: 'yes'
+  });
+  assert.deepEqual(good, {
+    ok: true,
+    url: SAMPLE_URL,
+    filename: 'X-GIF_a.gif',
+    saveAs: false
+  });
+
+  const fallback = shared.validateGifJobRequest({ url: SAMPLE_URL });
+  assert.equal(fallback.ok, true);
+  assert.equal(fallback.filename, `X-GIF_${SAMPLE_ID}.gif`);
+
+  const traversal = shared.validateGifJobRequest({
+    url: SAMPLE_URL,
+    filename: '../../evil.mp4'
+  });
+  assert.equal(traversal.filename, 'evil.mp4.gif');
+  assert.equal(traversal.filename.includes('..'), false);
+  assert.equal(traversal.filename.includes('/'), false);
+  assert.equal(traversal.filename.includes('\\'), false);
+  assert.match(traversal.filename, /\.gif$/);
+
+  const noExt = shared.validateGifJobRequest({ url: SAMPLE_URL, filename: 'my-gif' });
+  assert.equal(noExt.filename, 'my-gif.gif');
+
+  for (const url of [
+    'https://evil.example/tweet_video/abc.mp4',
+    'http://video.twimg.com/tweet_video/abc.mp4',
+    'https://video.twimg.com/amplify_video/abc.mp4',
+    'blob:chrome-extension://abc/123'
+  ]) {
+    assert.deepEqual(shared.validateGifJobRequest({ url }), { ok: false, error: 'URL_NOT_ALLOWED' });
+  }
+});
+
+test('validateLocalGifDownloadRequest accepts only this extension blob origin', () => {
+  const blobUrl = 'blob:chrome-extension://abcdefghijklmnop/1234-5678';
+  const extensionId = 'abcdefghijklmnop';
+  assert.deepEqual(
+    shared.validateLocalGifDownloadRequest(
+      { blobUrl, filename: 'X-GIF_test.gif', saveAs: true },
+      extensionId
+    ),
+    { ok: true, url: blobUrl, filename: 'X-GIF_test.gif', saveAs: true }
+  );
+
+  const rejected = [
+    ['https://evil.example/a.gif', extensionId],
+    ['data:image/gif;base64,R0lGODlhAQABAAAAACw=', extensionId],
+    ['blob:https://x.com/1234', extensionId],
+    ['blob:chrome-extension://other/1', extensionId],
+    [blobUrl, ''],
+    [blobUrl, null],
+    [null, extensionId]
+  ];
+  for (const [url, id] of rejected) {
+    assert.deepEqual(
+      shared.validateLocalGifDownloadRequest({ blobUrl: url, filename: 'a.gif' }, id),
+      { ok: false, error: 'URL_NOT_ALLOWED' }
+    );
+  }
+
+  const traversal = shared.validateLocalGifDownloadRequest(
+    { blobUrl, filename: '../../evil.exe' },
+    extensionId
+  );
+  assert.equal(traversal.ok, true);
+  assert.equal(traversal.filename, 'evil.exe.gif');
+  assert.equal(traversal.filename.includes('..'), false);
+  assert.equal(traversal.filename.includes('/'), false);
+  assert.equal(traversal.filename.includes('\\'), false);
+
+  assert.equal(
+    shared.validateLocalGifDownloadRequest({ blobUrl }, extensionId).filename,
+    'X-GIF.gif'
+  );
+});
+
+test('isGifBytes only accepts GIF87a and GIF89a signatures', () => {
+  const encoder = new TextEncoder();
+  assert.equal(shared.isGifBytes(encoder.encode('GIF89a\x01\x00\x01\x00')), true);
+  assert.equal(shared.isGifBytes(encoder.encode('GIF87a\x01\x00\x01\x00')), true);
+  assert.equal(shared.isGifBytes(encoder.encode('GIF90a\x01\x00\x01\x00')), false);
+  assert.equal(shared.isGifBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])), false);
+  assert.equal(shared.isGifBytes(new Uint8Array(2)), false);
+  assert.equal(shared.isGifBytes(null), false);
+});
+
+test('computeGifFrameDelays keeps total duration at GIF centisecond precision', () => {
+  const delays = shared.computeGifFrameDelays(120, 15);
+  assert.equal(delays.length, 120);
+  assert.equal(delays.reduce((sum, value) => sum + value, 0), 8000);
+  assert.ok(delays.every((value) => value % 10 === 0 && (value === 60 || value === 70)));
+  assert.deepEqual(shared.computeGifFrameDelays(0, 15), []);
+  assert.equal(
+    shared.computeGifFrameDelays(30, 15).reduce((sum, value) => sum + value, 0),
+    2000
+  );
+});
+
+test('format preference helpers distinguish default, explicit selection and none', () => {
+  assert.deepEqual(shared.parseFormatPreference(null), { mp4: true, gif: false });
+  assert.deepEqual(shared.parseFormatPreference('gif'), { mp4: false, gif: true });
+  assert.deepEqual(shared.parseFormatPreference('MP4, gif'), { mp4: true, gif: true });
+  assert.deepEqual(shared.parseFormatPreference('none'), { mp4: false, gif: false });
+  assert.deepEqual(shared.parseFormatPreference('bogus'), { mp4: false, gif: false });
+  assert.equal(shared.serializeFormatPreference({ mp4: true, gif: false }), 'mp4');
+  assert.equal(shared.serializeFormatPreference({ mp4: false, gif: true }), 'gif');
+  assert.equal(shared.serializeFormatPreference({ mp4: true, gif: true }), 'mp4,gif');
+  assert.equal(shared.serializeFormatPreference({ mp4: false, gif: false }), 'none');
 });
 
 test('normalizeItem rejects invalid media and fills missing fields', () => {
@@ -300,6 +436,8 @@ test('manifest is a valid MV3 extension and references existing files', () => {
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.default_locale, 'zh_CN');
   assert.ok(manifest.permissions.includes('downloads'));
+  assert.ok(manifest.permissions.includes('offscreen'));
+  assert.ok(Number(manifest.minimum_chrome_version) >= 116);
   assert.equal(manifest.background.service_worker, 'src/background.js');
   assert.equal(manifest.action.default_popup, 'src/popup.html');
   assert.equal(existsSync(path.join(ROOT, manifest.background.service_worker)), true);
@@ -328,4 +466,27 @@ test('popup assets exist and locales share the same message keys', () => {
     assert.equal(typeof value.message, 'string', `${key} should have a message`);
     assert.ok(value.message.length > 0, `${key} should not be empty`);
   }
+});
+
+test('offscreen converter assets and bundled encoder are present', () => {
+  const html = readFileSync(path.join(ROOT, 'src/offscreen.html'), 'utf8');
+  for (const asset of ['shared.js', 'gif-converter.js', 'offscreen.js', 'modern-gif.js']) {
+    assert.ok(html.includes(asset), `offscreen.html should reference ${asset}`);
+  }
+  for (const asset of [
+    'src/offscreen.html',
+    'src/offscreen.js',
+    'src/gif-converter.js',
+    'vendor/modern-gif/modern-gif.js',
+    'vendor/modern-gif/LICENSE-modern-gif.txt',
+    'vendor/modern-gif/LICENSE-modern-palette.txt',
+    'vendor/modern-gif/NOTICE.md'
+  ]) {
+    assert.equal(existsSync(path.join(ROOT, asset)), true, `missing ${asset}`);
+  }
+  const popupHtml = readFileSync(path.join(ROOT, 'src/popup.html'), 'utf8');
+  assert.ok(popupHtml.includes('id="format-mp4"'));
+  assert.ok(popupHtml.includes('id="format-gif"'));
+  const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(pkg.version.startsWith('0.'));
 });
