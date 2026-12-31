@@ -1,0 +1,94 @@
+{
+  "appName": {
+    "message": "X GIF 提取器"
+  },
+  "appDesc": {
+    "message": "从 X（Twitter）帖子中提取并保存 GIF 的原始媒体文件（MP4）。"
+  },
+  "headerSubtitle": {
+    "message": "保存 X 帖子里的 GIF 原文件"
+  },
+  "scanButton": {
+    "message": "重新扫描"
+  },
+  "scanning": {
+    "message": "正在扫描当前页面…"
+  },
+  "countFound": {
+    "message": "发现 $COUNT$ 个 GIF",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "saveOriginal": {
+    "message": "保存原文件"
+  },
+  "saveAll": {
+    "message": "全部保存"
+  },
+  "saving": {
+    "message": "保存中…"
+  },
+  "saved": {
+    "message": "已保存"
+  },
+  "downloadFailed": {
+    "message": "下载失败或已取消，请重试"
+  },
+  "bulkStarted": {
+    "message": "已开始下载 $COUNT$ 个文件（保存到浏览器下载目录）",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "bulkPartial": {
+    "message": "已开始下载 $DONE$ / $TOTAL$ 个文件",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "emptyTitle": {
+    "message": "当前页面没有发现 GIF"
+  },
+  "emptyHint": {
+    "message": "请先在 x.com 打开含 GIF 的帖子，让动图加载出来，然后重新扫描。X 会懒加载媒体，滚到该帖子即可。"
+  },
+  "notXTitle": {
+    "message": "请先打开 x.com"
+  },
+  "notXHint": {
+    "message": "在 X 的时间线或帖子页点击扩展图标，即可提取当前页面已加载的 GIF。"
+  },
+  "scanFailedTitle": {
+    "message": "扫描失败"
+  },
+  "scanFailedHint": {
+    "message": "请刷新 x.com 页面后重试。如果刚安装或更新了扩展，刷新一次即可生效。"
+  },
+  "mediaId": {
+    "message": "媒体 ID：$ID$",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "unknownAuthor": {
+    "message": "未知作者"
+  },
+  "noteGifIsMp4": {
+    "message": "说明：X 的“GIF”在服务器上实际是无声 MP4。这里保存的是 X 原始视频文件，不是录屏，也不是转换后的 GIF。"
+  },
+  "privacyLine": {
+    "message": "本地运行 · 不上传数据 · 仅在点击后下载"
+  }
+}

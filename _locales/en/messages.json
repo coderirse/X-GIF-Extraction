@@ -1,0 +1,94 @@
+{
+  "appName": {
+    "message": "X GIF Extractor"
+  },
+  "appDesc": {
+    "message": "Extract and save the original media file (MP4) behind GIFs in X (Twitter) posts."
+  },
+  "headerSubtitle": {
+    "message": "Save the original file behind GIFs on X"
+  },
+  "scanButton": {
+    "message": "Rescan"
+  },
+  "scanning": {
+    "message": "Scanning this page…"
+  },
+  "countFound": {
+    "message": "$COUNT$ GIF(s) found",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "saveOriginal": {
+    "message": "Save original"
+  },
+  "saveAll": {
+    "message": "Save all"
+  },
+  "saving": {
+    "message": "Saving…"
+  },
+  "saved": {
+    "message": "Saved"
+  },
+  "downloadFailed": {
+    "message": "Download failed or was cancelled. Please try again."
+  },
+  "bulkStarted": {
+    "message": "Started $COUNT$ download(s) to your browser's Downloads folder.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "bulkPartial": {
+    "message": "Started $DONE$ of $TOTAL$ downloads.",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "emptyTitle": {
+    "message": "No GIFs found on this page"
+  },
+  "emptyHint": {
+    "message": "Open a post with a GIF on x.com and let it load, then rescan. X lazy-loads media as you scroll."
+  },
+  "notXTitle": {
+    "message": "Open x.com first"
+  },
+  "notXHint": {
+    "message": "Click the extension icon on an X timeline or post page to extract GIFs already loaded there."
+  },
+  "scanFailedTitle": {
+    "message": "Scan failed"
+  },
+  "scanFailedHint": {
+    "message": "Refresh the x.com page and try again. A refresh also activates the scanner after installing or updating."
+  },
+  "mediaId": {
+    "message": "Media ID: $ID$",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "unknownAuthor": {
+    "message": "Unknown author"
+  },
+  "noteGifIsMp4": {
+    "message": "Note: X stores “GIFs” as silent MP4 files. This extension saves the original video file from X, not a screen recording or a converted GIF."
+  },
+  "privacyLine": {
+    "message": "Runs locally · No data uploaded · Downloads only on click"
+  }
+}
